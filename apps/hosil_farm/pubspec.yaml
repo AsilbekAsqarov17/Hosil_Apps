@@ -1,0 +1,27 @@
+name: hosil_farm
+description: Hosil Farm - Offline-First Daily Helper and Agronomic Management Mobile App.
+version: 0.1.0+1
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.16.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hosil_design_system:
+    path: ../../packages/flutter/hosil_design_system
+  hosil_api_client:
+    path: ../../packages/flutter/hosil_api_client
+  hosil_shared_models:
+    path: ../../packages/flutter/hosil_shared_models
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true

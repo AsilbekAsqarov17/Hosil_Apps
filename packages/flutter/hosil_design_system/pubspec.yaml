@@ -1,0 +1,23 @@
+name: hosil_design_system
+description: Shared Flutter UI design system, color tokens, and widgets for Hosil apps.
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.16.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  url_launcher: ^6.3.2
+  flutter_secure_storage: ^9.2.2
+  hosil_shared_models:
+    path: ../hosil_shared_models
+  hosil_api_client:
+    path: ../hosil_api_client
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0

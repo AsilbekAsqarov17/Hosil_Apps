@@ -1,0 +1,17 @@
+name: hosil_api_client
+description: Shared HTTP REST API client and error handling foundation for Hosil apps.
+version: 0.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  http: ^1.2.0
+  meta: ^1.11.0
+  hosil_shared_models:
+    path: ../hosil_shared_models
+
+dev_dependencies:
+  test: ^1.24.0
+  lints: ^3.0.0

@@ -1,0 +1,8 @@
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "../../assets/app_icons/hosil_farm.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#242328"
+  adaptive_icon_foreground: "../../assets/app_icons/hosil_farm.png"
+  adaptive_icon_foreground_inset: 0

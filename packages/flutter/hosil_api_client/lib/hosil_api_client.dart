@@ -575,6 +575,386 @@ class HosilApiClient {
     }
   }
 
+  // =========================================================================
+  // Payment Lifecycle Endpoints (PAY-001, PAY-002, PAY-004)
+  // =========================================================================
+
+  /// Initiates a payment attempt for a payable order (/api/v1/payments/initiate).
+  Future<PaymentModel> initiatePayment({
+    required String orderId,
+    String providerName = 'MOCK_SANDBOX',
+    String? idempotencyKey,
+  }) async {
+    final response = await post(
+      '/payments/initiate',
+      body: {
+        'orderId': orderId,
+        'providerName': providerName,
+      },
+      idempotencyKey: idempotencyKey,
+    );
+
+    return PaymentModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Retrieves payment details by payment ID (/api/v1/payments/{paymentId}).
+  Future<PaymentModel> getPayment(String paymentId) async {
+    final response = await getJsonMap('/payments/$paymentId');
+    return PaymentModel.fromJson(response);
+  }
+
+  /// Retrieves all payment attempts for a given order (/api/v1/payments/order/{orderId}).
+  Future<List<PaymentModel>> getPaymentsByOrder(String orderId) async {
+    final list = await getJsonList('/payments/order/$orderId');
+    return list.map((item) => PaymentModel.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  /// Simulates sandbox payment capture (/api/v1/payments/mock-sandbox/simulate-capture).
+  Future<PaymentWebhookResultModel> simulateSandboxCapture({
+    String? paymentId,
+    String? paymentIntentReference,
+    bool success = true,
+    String? failureReason,
+  }) async {
+    final body = <String, dynamic>{
+      'success': success,
+    };
+    if (paymentId != null) body['paymentId'] = paymentId;
+    if (paymentIntentReference != null) body['paymentIntentReference'] = paymentIntentReference;
+    if (failureReason != null) body['failureReason'] = failureReason;
+
+    final response = await post('/payments/mock-sandbox/simulate-capture', body: body);
+    return PaymentWebhookResultModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Submits a crop leaf image for diagnostic scanning (/api/v1/farm/crop-health/diagnoses).
+  Future<CropDiseaseDiagnosisModel> submitCropDiagnosis({
+    required List<int> imageBytes,
+    required String filename,
+    required String cropType,
+    String? farmId,
+    String? fieldId,
+    String? cropCycleId,
+    String? userNotes,
+    String? idempotencyKey,
+  }) async {
+    final queryParams = <String, String>{
+      'cropType': cropType,
+      if (farmId != null) 'farmId': farmId,
+      if (fieldId != null) 'fieldId': fieldId,
+      if (cropCycleId != null) 'cropCycleId': cropCycleId,
+      if (userNotes != null) 'userNotes': userNotes,
+    };
+
+    final uri = _buildUri('/farm/crop-health/diagnoses', queryParams);
+    final request = http.MultipartRequest('POST', uri);
+    request.headers.addAll(_buildHeaders(idempotencyKey: idempotencyKey));
+
+    final multipartFile = http.MultipartFile.fromBytes(
+      'image',
+      imageBytes,
+      filename: filename,
+    );
+    request.files.add(multipartFile);
+
+    try {
+      final streamedResponse = await _httpClient.send(request).timeout(timeout);
+      final response = await http.Response.fromStream(streamedResponse);
+      final result = _handleResponse(response, '/farm/crop-health/diagnoses');
+      return CropDiseaseDiagnosisModel.fromJson(result as Map<String, dynamic>);
+    } on TimeoutException catch (e) {
+      throw HosilNetworkException(
+        message: 'Server javob berish vaqti tugadi (timeout). Iltimos, qaytadan urinib koʻring.',
+        isTimeout: true,
+        originalError: e,
+      );
+    } on SocketException catch (e) {
+      throw HosilNetworkException(
+        message: 'Internet aloqasi mavjud emas yoki server bilan bogʻlanib boʻlmadi.',
+        isTimeout: false,
+        originalError: e,
+      );
+    } catch (e) {
+      if (e is HosilApiException || e is HosilNetworkException) rethrow;
+      throw HosilNetworkException(
+        message: 'Tarmoq xatosi: serverga ulanish amalga oshmadi.',
+        isTimeout: false,
+        originalError: e,
+      );
+    }
+  }
+
+  /// Retrieves a specific diagnosis by ID (/api/v1/farm/crop-health/diagnoses/{id}).
+  Future<CropDiseaseDiagnosisModel> getCropDiagnosis(String id) async {
+    final response = await getJsonMap('/farm/crop-health/diagnoses/$id');
+    return CropDiseaseDiagnosisModel.fromJson(response);
+  }
+
+  /// Lists previous crop health diagnoses for user or farm (/api/v1/farm/crop-health/diagnoses).
+  Future<List<CropDiseaseDiagnosisModel>> listCropDiagnoses({String? farmId}) async {
+    final queryParams = <String, dynamic>{
+      if (farmId != null) 'farmId': farmId,
+    };
+    final response = await getJsonMap('/farm/crop-health/diagnoses', queryParameters: queryParams);
+    final content = response['content'] as List<dynamic>? ?? [];
+    return content.map((e) => CropDiseaseDiagnosisModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Retries a diagnosis inference (/api/v1/farm/crop-health/diagnoses/{id}/retry).
+  Future<CropDiseaseDiagnosisModel> retryCropDiagnosis(String id) async {
+    final response = await post('/farm/crop-health/diagnoses/$id/retry', body: {});
+    return CropDiseaseDiagnosisModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Converts a diagnosis into a farm activity (/api/v1/farm/crop-health/diagnoses/{id}/convert-to-activity).
+  Future<Map<String, dynamic>> convertDiagnosisToActivity(
+    String id, {
+    String? activityType,
+    String? additionalNotes,
+  }) async {
+    final body = <String, dynamic>{
+      if (activityType != null) 'activityType': activityType,
+      if (additionalNotes != null) 'additionalNotes': additionalNotes,
+    };
+    final response = await post('/farm/crop-health/diagnoses/$id/convert-to-activity', body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  // =========================================================================
+  // Equipment & Leasing Operations (Milestone 9)
+  // =========================================================================
+
+  /// Lists equipment listings with optional category, region, and availability filters.
+  Future<List<EquipmentListingModel>> listEquipment({
+    String? category,
+    String? region,
+    String? availabilityStatus,
+    int page = 0,
+    int size = 20,
+  }) async {
+    final queryParams = <String, dynamic>{
+      if (category != null && category.isNotEmpty) 'category': category,
+      if (region != null && region.isNotEmpty) 'region': region,
+      if (availabilityStatus != null && availabilityStatus.isNotEmpty) 'availabilityStatus': availabilityStatus,
+      'page': page,
+      'size': size,
+    };
+    final response = await getJsonMap('/logistics/equipment', queryParameters: queryParams);
+    final content = response['content'] as List<dynamic>? ?? [];
+    return content.map((e) => EquipmentListingModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Retrieves an equipment listing by ID.
+  Future<EquipmentListingModel> getEquipment(String id) async {
+    final response = await getJsonMap('/logistics/equipment/$id');
+    return EquipmentListingModel.fromJson(response);
+  }
+
+  /// Submits an active leasing application.
+  Future<LeasingApplicationModel> submitLeasingApplication({
+    required String equipmentId,
+    required String applicantName,
+    required String applicantPhone,
+    required int desiredTermMonths,
+    required double proposedDownPayment,
+    String? farmId,
+    String? applicantBusinessType,
+    String? intendedUseNotes,
+    String? idempotencyKey,
+  }) async {
+    final body = <String, dynamic>{
+      'equipmentId': equipmentId,
+      'applicantName': applicantName,
+      'applicantPhone': applicantPhone,
+      'desiredTermMonths': desiredTermMonths,
+      'proposedDownPayment': proposedDownPayment,
+      if (farmId != null) 'farmId': farmId,
+      if (applicantBusinessType != null) 'applicantBusinessType': applicantBusinessType,
+      if (intendedUseNotes != null) 'intendedUseNotes': intendedUseNotes,
+      if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+    };
+    final response = await post(
+      '/logistics/leasing/applications',
+      body: body,
+      idempotencyKey: idempotencyKey,
+    );
+    return LeasingApplicationModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Saves a draft leasing application.
+  Future<LeasingApplicationModel> saveDraftLeasingApplication({
+    required String equipmentId,
+    required String applicantName,
+    required String applicantPhone,
+    required int desiredTermMonths,
+    required double proposedDownPayment,
+    String? farmId,
+    String? applicantBusinessType,
+    String? intendedUseNotes,
+    String? idempotencyKey,
+  }) async {
+    final body = <String, dynamic>{
+      'equipmentId': equipmentId,
+      'applicantName': applicantName,
+      'applicantPhone': applicantPhone,
+      'desiredTermMonths': desiredTermMonths,
+      'proposedDownPayment': proposedDownPayment,
+      if (farmId != null) 'farmId': farmId,
+      if (applicantBusinessType != null) 'applicantBusinessType': applicantBusinessType,
+      if (intendedUseNotes != null) 'intendedUseNotes': intendedUseNotes,
+      if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+    };
+    final response = await post(
+      '/logistics/leasing/applications/draft',
+      body: body,
+      idempotencyKey: idempotencyKey,
+    );
+    return LeasingApplicationModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Lists the authenticated user's leasing applications.
+  Future<List<LeasingApplicationModel>> getMyLeasingApplications({
+    String? status,
+    int page = 0,
+    int size = 20,
+  }) async {
+    final queryParams = <String, dynamic>{
+      if (status != null && status.isNotEmpty) 'status': status,
+      'page': page,
+      'size': size,
+    };
+    final response = await getJsonMap('/logistics/leasing/applications', queryParameters: queryParams);
+    final content = response['content'] as List<dynamic>? ?? [];
+    return content.map((e) => LeasingApplicationModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Gets a specific leasing application by ID.
+  Future<LeasingApplicationModel> getLeasingApplication(String id) async {
+    final response = await getJsonMap('/logistics/leasing/applications/$id');
+    return LeasingApplicationModel.fromJson(response);
+  }
+
+  /// Withdraws or cancels an application in a permitted state.
+  Future<LeasingApplicationModel> withdrawLeasingApplication(String id, {String? reason}) async {
+    final body = <String, dynamic>{
+      if (reason != null) 'reason': reason,
+    };
+    final response = await post('/logistics/leasing/applications/$id/withdraw', body: body);
+    return LeasingApplicationModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Prepares a contract from an approved application.
+  Future<LeasingContractModel> prepareLeasingContract(String applicationId) async {
+    final response = await post('/logistics/leasing/contracts/prepare/$applicationId', body: {});
+    return LeasingContractModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Gets a contract by ID.
+  Future<LeasingContractModel> getLeasingContract(String contractId) async {
+    final response = await getJsonMap('/logistics/leasing/contracts/$contractId');
+    return LeasingContractModel.fromJson(response);
+  }
+
+  /// Gets a contract by its source application ID.
+  Future<LeasingContractModel> getLeasingContractByApplication(String applicationId) async {
+    final response = await getJsonMap('/logistics/leasing/contracts/by-application/$applicationId');
+    return LeasingContractModel.fromJson(response);
+  }
+
+  /// Signs and activates a leasing contract.
+  Future<LeasingContractModel> signLeasingContract(String contractId) async {
+    final response = await post('/logistics/leasing/contracts/$contractId/sign', body: {});
+    return LeasingContractModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Retrieves the repayment schedule installments for a contract.
+  Future<List<RepaymentScheduleItemModel>> getRepaymentSchedule(String contractId) async {
+    final response = await getJsonList('/logistics/leasing/contracts/$contractId/repayment-schedule');
+    return response.map((e) => RepaymentScheduleItemModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  // =========================================================================
+  // Reputation & Reviews Methods (docs/12_reputation_and_reviews.md, REV-001..REV-010)
+  // =========================================================================
+
+  /// Submits a transaction-verified review for an order.
+  Future<ReviewModel> submitOrderReview(
+    String orderId, {
+    required String reviewType,
+    String? orderItemId,
+    required int overallRating,
+    Map<String, int>? dimensionScores,
+    String? commentary,
+  }) async {
+    final body = <String, dynamic>{
+      'reviewType': reviewType,
+      if (orderItemId != null) 'orderItemId': orderItemId,
+      'overallRating': overallRating,
+      if (dimensionScores != null) 'dimensionScores': dimensionScores,
+      if (commentary != null) 'commentary': commentary,
+    };
+    final response = await post('/orders/$orderId/reviews', body: body);
+    return ReviewModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Retrieves order reviews and submission status for an authenticated participant.
+  Future<OrderReviewsSummaryModel> getOrderReviews(String orderId) async {
+    final response = await getJsonMap('/orders/$orderId/reviews');
+    return OrderReviewsSummaryModel.fromJson(response);
+  }
+
+  /// Submits a single factual rebuttal to a published review within 7 days.
+  Future<ReviewResponseModel> submitReviewRebuttal(
+    String reviewId, {
+    required String responseText,
+  }) async {
+    final response = await post('/reputation/reviews/$reviewId/rebuttal', body: {
+      'responseText': responseText,
+    });
+    return ReviewResponseModel.fromJson(response as Map<String, dynamic>);
+  }
+
+  /// Reports a review for policy violation inspection.
+  Future<Map<String, dynamic>> reportReview(
+    String reviewId, {
+    required String reasonCode,
+    String? details,
+  }) async {
+    final body = <String, dynamic>{
+      'reasonCode': reasonCode,
+      if (details != null) 'details': details,
+    };
+    final response = await post('/reputation/reviews/$reviewId/reports', body: body);
+    return response as Map<String, dynamic>;
+  }
+
+  /// Retrieves public user reputation summary (rating, reviews count, completed orders).
+  Future<UserReputationModel> getUserReputation(String userId, {String role = 'SELLER'}) async {
+    final response = await getJsonMap('/reputation/users/$userId', queryParameters: {'role': role});
+    return UserReputationModel.fromJson(response);
+  }
+
+  /// Retrieves published reviews for a user.
+  Future<List<ReviewModel>> getUserReviews(String userId, {String? reviewType}) async {
+    final queryParams = <String, dynamic>{
+      if (reviewType != null) 'type': reviewType,
+    };
+    final response = await getJsonList('/reputation/users/$userId/reviews', queryParameters: queryParams);
+    return response.map((e) => ReviewModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Retrieves product reputation summary for a listing.
+  Future<ProductReputationModel> getProductReputation(String listingId) async {
+    final response = await getJsonMap('/reputation/listings/$listingId');
+    return ProductReputationModel.fromJson(response);
+  }
+
+  /// Retrieves published product reviews for a listing.
+  Future<List<ReviewModel>> getProductReviews(String listingId) async {
+    final response = await getJsonList('/reputation/listings/$listingId/reviews');
+    return response.map((e) => ReviewModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   /// Logs out by revoking the refresh token and clearing the local session.
   Future<void> logout() async {
     final refreshToken = await sessionManager?.getRefreshToken();

@@ -165,4 +165,190 @@ void main() {
       expect(carrier.verificationStatus, equals('VERIFIED'));
     });
   });
+
+  group('CropDiseaseDiagnosisModel', () {
+    test('parses diagnosis JSON with confidence formatting and status helpers', () {
+      final diagJson = {
+        'id': 'diag-001',
+        'userId': 'user-001',
+        'farmId': 'farm-001',
+        'cropType': 'TOMATO',
+        'status': 'COMPLETED',
+        'conditionName': 'Fitoftoroz (Late Blight)',
+        'conditionCode': 'TOMATO_LATE_BLIGHT',
+        'confidenceScore': 0.9420,
+        'isHealthy': false,
+        'severity': 'HIGH',
+        'agronomicAdvice': 'Tomchilatib sugʻorishga oʻting',
+        'culturalControls': 'Zararlangan barglarni olib tashlang',
+        'modelName': 'Hosil-CropVision-Sandbox',
+        'modelVersion': '1.0.0-dev',
+        'isSimulated': true,
+        'disclaimer': 'Tashxis dastlabki maslahatdir',
+      };
+
+      final model = CropDiseaseDiagnosisModel.fromJson(diagJson);
+      expect(model.id, equals('diag-001'));
+      expect(model.cropType, equals('TOMATO'));
+      expect(model.isCompleted, isTrue);
+      expect(model.isHealthy, isFalse);
+      expect(model.severity, equals('HIGH'));
+      expect(model.confidencePercentage, equals('94.2%'));
+      expect(model.isSimulated, isTrue);
+    });
+  });
+
+  group('Equipment & Leasing Models', () {
+    test('parses equipment, application, contract, and repayment schedule models correctly', () {
+      final eqJson = {
+        'id': 'eq-001',
+        'ownerUserId': 'u-supp-01',
+        'category': 'TRACTOR',
+        'title': 'Belarus 82.1',
+        'modelName': '82.1',
+        'manufacturer': 'MTZ',
+        'condition': 'NEW',
+        'region': 'Toshkent viloyati',
+        'district': 'Chirchiq',
+        'monthlyRate': 12000000.0,
+        'marketValue': 240000000.0,
+        'currency': 'UZS',
+        'minDownPaymentPercent': 20.0,
+        'minTermMonths': 12,
+        'maxTermMonths': 36,
+        'availabilityStatus': 'AVAILABLE',
+        'publicationStatus': 'PUBLISHED',
+      };
+      final eq = EquipmentListingModel.fromJson(eqJson);
+      expect(eq.title, equals('Belarus 82.1'));
+      expect(eq.isAvailable, isTrue);
+      expect(eq.formattedMarketValue, contains('240.0 mln UZS'));
+
+      final appJson = {
+        'id': 'app-001',
+        'applicationNumber': 'LAP-2026-1001',
+        'applicantUserId': 'u-farm-01',
+        'equipmentId': 'eq-001',
+        'applicantBusinessType': 'FERMER',
+        'applicantName': 'Bahodir Dehqon',
+        'applicantPhone': '+998911234567',
+        'desiredTermMonths': 24,
+        'proposedDownPayment': 60000000.0,
+        'estimatedEquipmentCost': 240000000.0,
+        'currency': 'UZS',
+        'status': 'APPROVED',
+        'approvedPrincipal': 180000000.0,
+        'isSimulated': true,
+      };
+      final app = LeasingApplicationModel.fromJson(appJson);
+      expect(app.applicationNumber, equals('LAP-2026-1001'));
+      expect(app.isApproved, isTrue);
+      expect(app.statusDisplayUz, equals('Maʼqullandi'));
+
+      final contractJson = {
+        'id': 'cnt-001',
+        'contractNumber': 'LCT-2026-5001',
+        'applicationId': 'app-001',
+        'equipmentId': 'eq-001',
+        'lesseeUserId': 'u-farm-01',
+        'lessorUserId': 'u-supp-01',
+        'partnerBankCode': 'MOCK_AGROBANK_SANDBOX',
+        'approvedPrincipal': 180000000.0,
+        'approvedDownPayment': 60000000.0,
+        'annualInterestRate': 0.18,
+        'termMonths': 24,
+        'monthlyInstallment': 10200000.0,
+        'totalRepayment': 244800000.0,
+        'currency': 'UZS',
+        'startDate': '2026-10-22',
+        'endDate': '2028-10-22',
+        'status': 'ACTIVE',
+        'isSimulated': true,
+      };
+      final contract = LeasingContractModel.fromJson(contractJson);
+      expect(contract.contractNumber, equals('LCT-2026-5001'));
+      expect(contract.isActive, isTrue);
+
+      final scheduleJson = {
+        'id': 'sch-001',
+        'contractId': 'cnt-001',
+        'installmentNumber': 1,
+        'dueDate': '2026-11-22',
+        'principalAmount': 7500000.0,
+        'interestAmount': 2700000.0,
+        'totalInstallment': 10200000.0,
+        'currency': 'UZS',
+        'status': 'PENDING',
+      };
+      final schedule = RepaymentScheduleItemModel.fromJson(scheduleJson);
+      expect(schedule.installmentNumber, equals(1));
+      expect(schedule.isPending, isTrue);
+    });
+  });
+
+  group('ReputationModels', () {
+    test('parses ReviewModel and ReviewResponseModel correctly', () {
+      final json = {
+        'id': 'rev-001',
+        'orderId': 'ord-001',
+        'orderItemId': null,
+        'authorId': 'u-buyer-01',
+        'targetUserId': 'u-seller-01',
+        'targetListingId': null,
+        'reviewType': 'BUYER_TO_SELLER',
+        'overallRating': 5,
+        'dimensionScores': {'accuracy': 5, 'communication': 4, 'fulfillment': 5},
+        'commentary': 'Zoʻr mahsulot va tez yetkazib berish!',
+        'status': 'PUBLISHED',
+        'counterpartyBlind': false,
+        'publishedAt': '2026-10-22T10:00:00Z',
+        'createdAt': '2026-10-22T09:00:00Z',
+        'rebuttal': {
+          'id': 'reb-001',
+          'reviewId': 'rev-001',
+          'authorId': 'u-seller-01',
+          'responseText': 'Xaridingiz uchun rahmat, doim xizmatdamiz!',
+          'createdAt': '2026-10-22T11:00:00Z',
+        },
+      };
+
+      final review = ReviewModel.fromJson(json);
+      expect(review.id, equals('rev-001'));
+      expect(review.overallRating, equals(5));
+      expect(review.dimensionScores?['accuracy'], equals(5));
+      expect(review.rebuttal?.responseText, contains('rahmat'));
+
+      final serialized = review.toJson();
+      expect(serialized['id'], equals('rev-001'));
+      expect(serialized['overallRating'], equals(5));
+    });
+
+    test('UserReputationModel formats displayBadge correctly', () {
+      final rep = UserReputationModel(
+        userId: 'u-seller-01',
+        roleContext: 'SELLER',
+        averageRating: 4.8,
+        totalReviews: 34,
+        totalCompletedOrders: 142,
+        dimensionAverages: {'accuracy': 4.9, 'communication': 4.7},
+      );
+
+      expect(rep.displayBadge, equals('⭐ 4.8 (34 ta fikr) · 142 bitim'));
+
+      final json = rep.toJson();
+      final restored = UserReputationModel.fromJson(json);
+      expect(restored.averageRating, equals(4.8));
+      expect(restored.totalCompletedOrders, equals(142));
+    });
+
+    test('ProductReputationModel parses and formats displayBadge', () {
+      final prep = ProductReputationModel(
+        targetListingId: 'listing-001',
+        averageRating: 4.5,
+        totalReviews: 12,
+      );
+
+      expect(prep.displayBadge, equals('⭐ 4.5 (12 ta sharh)'));
+    });
+  });
 }

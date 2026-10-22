@@ -494,5 +494,468 @@ void main() {
       expect(client.isAuthenticated, isFalse);
       expect(await sessionManager.getSession(), isNull);
     });
+
+    test('initiatePayment transmits payload and Idempotency-Key correctly', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, equals('/api/v1/payments/initiate'));
+        expect(request.headers['Idempotency-Key'], equals('pay-key-123'));
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['orderId'], equals('ord-999'));
+        expect(body['providerName'], equals('MOCK_SANDBOX'));
+
+        return http.Response(
+          jsonEncode({
+            'id': 'pay-uuid-1',
+            'orderId': 'ord-999',
+            'buyerUserId': 'buyer-1',
+            'paymentIntentReference': 'PI-ABCD1234',
+            'providerName': 'MOCK_SANDBOX',
+            'amount': 250000.0,
+            'currency': 'UZS',
+            'status': 'PENDING_PROVIDER',
+          }),
+          201,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final client = HosilApiClient(httpClient: mockClient);
+      final payment = await client.initiatePayment(
+        orderId: 'ord-999',
+        providerName: 'MOCK_SANDBOX',
+        idempotencyKey: 'pay-key-123',
+      );
+
+      expect(payment.id, equals('pay-uuid-1'));
+      expect(payment.orderId, equals('ord-999'));
+      expect(payment.amount, equals(250000.0));
+      expect(payment.status, equals(PaymentStatus.pendingProvider));
+      expect(payment.isPending, isTrue);
+    });
+
+    test('getPayment and simulateSandboxCapture succeed', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/v1/payments/pay-uuid-1') {
+          return http.Response(
+            jsonEncode({
+              'id': 'pay-uuid-1',
+              'orderId': 'ord-999',
+              'buyerUserId': 'buyer-1',
+              'paymentIntentReference': 'PI-ABCD1234',
+              'providerName': 'MOCK_SANDBOX',
+              'amount': 250000.0,
+              'currency': 'UZS',
+              'status': 'CAPTURED',
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        } else if (request.url.path == '/api/v1/payments/mock-sandbox/simulate-capture') {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'paymentId': 'pay-uuid-1',
+              'status': 'CAPTURED',
+              'message': 'Payment confirmed successfully',
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = HosilApiClient(httpClient: mockClient);
+      final payment = await client.getPayment('pay-uuid-1');
+      expect(payment.status, equals(PaymentStatus.captured));
+      expect(payment.isSuccessful, isTrue);
+
+      final result = await client.simulateSandboxCapture(paymentId: 'pay-uuid-1', success: true);
+      expect(result.success, isTrue);
+      expect(result.status, equals('CAPTURED'));
+    });
+
+    test('submitCropDiagnosis, getCropDiagnosis, and listCropDiagnoses succeed', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/v1/farm/crop-health/diagnoses') {
+          if (request.method == 'POST') {
+            expect(request.url.queryParameters['cropType'], equals('TOMATO'));
+            return http.Response(
+              jsonEncode({
+                'id': 'diag-test-1',
+                'userId': 'user-1',
+                'cropType': 'TOMATO',
+                'status': 'COMPLETED',
+                'conditionName': 'Pomidor fitoftorozi',
+                'conditionCode': 'TOMATO_LATE_BLIGHT',
+                'confidenceScore': 0.942,
+                'isHealthy': false,
+                'severity': 'HIGH',
+                'isSimulated': true,
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          } else if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'content': [
+                  {
+                    'id': 'diag-test-1',
+                    'userId': 'user-1',
+                    'cropType': 'TOMATO',
+                    'status': 'COMPLETED',
+                    'conditionName': 'Pomidor fitoftorozi',
+                    'conditionCode': 'TOMATO_LATE_BLIGHT',
+                    'confidenceScore': 0.942,
+                    'isHealthy': false,
+                    'severity': 'HIGH',
+                  }
+                ],
+                'pageNumber': 0,
+                'pageSize': 20,
+                'totalElements': 1,
+                'totalPages': 1,
+                'isLast': true,
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+        } else if (request.url.path == '/api/v1/farm/crop-health/diagnoses/diag-test-1') {
+          return http.Response(
+            jsonEncode({
+              'id': 'diag-test-1',
+              'userId': 'user-1',
+              'cropType': 'TOMATO',
+              'status': 'COMPLETED',
+              'conditionName': 'Pomidor fitoftorozi',
+              'conditionCode': 'TOMATO_LATE_BLIGHT',
+              'confidenceScore': 0.942,
+              'isHealthy': false,
+              'severity': 'HIGH',
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = HosilApiClient(httpClient: mockClient);
+      final diagnosis = await client.submitCropDiagnosis(
+        imageBytes: [1, 2, 3, 4],
+        filename: 'leaf.jpg',
+        cropType: 'TOMATO',
+      );
+      expect(diagnosis.id, equals('diag-test-1'));
+      expect(diagnosis.conditionCode, equals('TOMATO_LATE_BLIGHT'));
+      expect(diagnosis.isCompleted, isTrue);
+
+      final fetched = await client.getCropDiagnosis('diag-test-1');
+      expect(fetched.id, equals('diag-test-1'));
+
+      final list = await client.listCropDiagnoses();
+      expect(list.length, equals(1));
+      expect(list.first.cropType, equals('TOMATO'));
+    });
+
+    test('listEquipment, submitLeasingApplication, getLeasingContract, and getRepaymentSchedule succeed', () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/v1/logistics/equipment') {
+          return http.Response(
+            jsonEncode({
+              'content': [
+                {
+                  'id': 'eq-1',
+                  'ownerUserId': 'u-supp-1',
+                  'category': 'TRACTOR',
+                  'title': 'Belarus 82.1',
+                  'modelName': '82.1',
+                  'manufacturer': 'MTZ',
+                  'condition': 'NEW',
+                  'region': 'Toshkent viloyati',
+                  'district': 'Chirchiq',
+                  'monthlyRate': 12000000.0,
+                  'marketValue': 240000000.0,
+                  'currency': 'UZS',
+                  'availabilityStatus': 'AVAILABLE',
+                  'publicationStatus': 'PUBLISHED',
+                }
+              ],
+              'pageNumber': 0,
+              'pageSize': 20,
+              'totalElements': 1,
+              'totalPages': 1,
+              'isLast': true,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'POST' && request.url.path == '/api/v1/logistics/leasing/applications') {
+          return http.Response(
+            jsonEncode({
+              'id': 'app-1',
+              'applicationNumber': 'LAP-2026-101',
+              'applicantUserId': 'usr-1',
+              'equipmentId': 'eq-1',
+              'applicantBusinessType': 'FERMER',
+              'applicantName': 'Bahodir Dehqon',
+              'applicantPhone': '+998911234567',
+              'desiredTermMonths': 24,
+              'proposedDownPayment': 60000000.0,
+              'estimatedEquipmentCost': 240000000.0,
+              'currency': 'UZS',
+              'status': 'APPROVED',
+              'approvedPrincipal': 180000000.0,
+              'isSimulated': true,
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/logistics/leasing/contracts/cnt-1') {
+          return http.Response(
+            jsonEncode({
+              'id': 'cnt-1',
+              'contractNumber': 'LCT-2026-501',
+              'applicationId': 'app-1',
+              'equipmentId': 'eq-1',
+              'lesseeUserId': 'usr-1',
+              'lessorUserId': 'u-supp-1',
+              'partnerBankCode': 'MOCK_AGROBANK_SANDBOX',
+              'approvedPrincipal': 180000000.0,
+              'approvedDownPayment': 60000000.0,
+              'annualInterestRate': 0.18,
+              'termMonths': 24,
+              'monthlyInstallment': 10200000.0,
+              'totalRepayment': 244800000.0,
+              'currency': 'UZS',
+              'startDate': '2026-10-22',
+              'endDate': '2028-10-22',
+              'status': 'ACTIVE',
+              'isSimulated': true,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/logistics/leasing/contracts/cnt-1/repayment-schedule') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'sch-1',
+                'contractId': 'cnt-1',
+                'installmentNumber': 1,
+                'dueDate': '2026-11-22',
+                'principalAmount': 7500000.0,
+                'interestAmount': 2700000.0,
+                'totalInstallment': 10200000.0,
+                'currency': 'UZS',
+                'status': 'PENDING',
+              }
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = HosilApiClient(httpClient: mockClient);
+      final equipmentList = await client.listEquipment();
+      expect(equipmentList.length, equals(1));
+      expect(equipmentList.first.title, equals('Belarus 82.1'));
+
+      final application = await client.submitLeasingApplication(
+        equipmentId: 'eq-1',
+        applicantName: 'Bahodir Dehqon',
+        applicantPhone: '+998911234567',
+        desiredTermMonths: 24,
+        proposedDownPayment: 60000000.0,
+      );
+      expect(application.id, equals('app-1'));
+      expect(application.isApproved, isTrue);
+
+      final contract = await client.getLeasingContract('cnt-1');
+      expect(contract.contractNumber, equals('LCT-2026-501'));
+      expect(contract.isActive, isTrue);
+
+      final schedule = await client.getRepaymentSchedule('cnt-1');
+      expect(schedule.length, equals(1));
+      expect(schedule.first.installmentNumber, equals(1));
+    });
+
+    test('reputation lifecycle client methods serialize and deserialize correctly', () async {
+      final mockClient = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/v1/orders/ord-1/reviews') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['reviewType'], equals('BUYER_TO_SELLER'));
+          expect(body['overallRating'], equals(5));
+          return http.Response(
+            jsonEncode({
+              'id': 'rev-1',
+              'orderId': 'ord-1',
+              'authorId': 'u-buyer-1',
+              'targetUserId': 'u-seller-1',
+              'reviewType': 'BUYER_TO_SELLER',
+              'overallRating': 5,
+              'status': 'BLIND_PENDING',
+              'counterpartyBlind': true,
+              'createdAt': '2026-10-22T10:00:00Z',
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/orders/ord-1/reviews') {
+          return http.Response(
+            jsonEncode({
+              'orderId': 'ord-1',
+              'hasBuyerSubmitted': true,
+              'hasSellerSubmitted': false,
+              'isPublished': false,
+              'reviews': [
+                {
+                  'id': 'rev-1',
+                  'orderId': 'ord-1',
+                  'authorId': 'u-buyer-1',
+                  'reviewType': 'BUYER_TO_SELLER',
+                  'overallRating': 5,
+                  'status': 'BLIND_PENDING',
+                  'counterpartyBlind': true,
+                  'createdAt': '2026-10-22T10:00:00Z',
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'POST' && request.url.path == '/api/v1/reputation/reviews/rev-1/rebuttal') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['responseText'], contains('Xaridingiz uchun rahmat'));
+          return http.Response(
+            jsonEncode({
+              'id': 'reb-1',
+              'reviewId': 'rev-1',
+              'authorId': 'u-seller-1',
+              'responseText': body['responseText'],
+              'createdAt': '2026-10-22T11:00:00Z',
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'POST' && request.url.path == '/api/v1/reputation/reviews/rev-1/reports') {
+          return http.Response(
+            jsonEncode({'reportId': 'rep-1', 'message': 'Report received'}),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/reputation/users/u-seller-1') {
+          expect(request.url.queryParameters['role'], equals('SELLER'));
+          return http.Response(
+            jsonEncode({
+              'userId': 'u-seller-1',
+              'roleContext': 'SELLER',
+              'averageRating': 4.8,
+              'totalReviews': 34,
+              'totalCompletedOrders': 142,
+              'dimensionAverages': {'accuracy': 4.9},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/reputation/users/u-seller-1/reviews') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'rev-1',
+                'orderId': 'ord-1',
+                'authorId': 'u-buyer-1',
+                'targetUserId': 'u-seller-1',
+                'reviewType': 'BUYER_TO_SELLER',
+                'overallRating': 5,
+                'status': 'PUBLISHED',
+                'counterpartyBlind': false,
+                'createdAt': '2026-10-22T10:00:00Z',
+              }
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/reputation/listings/list-1') {
+          return http.Response(
+            jsonEncode({
+              'targetListingId': 'list-1',
+              'averageRating': 4.7,
+              'totalReviews': 15,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        } else if (request.method == 'GET' && request.url.path == '/api/v1/reputation/listings/list-1/reviews') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'rev-prod-1',
+                'orderId': 'ord-1',
+                'authorId': 'u-buyer-1',
+                'targetListingId': 'list-1',
+                'reviewType': 'LISTING_PRODUCT',
+                'overallRating': 5,
+                'status': 'PUBLISHED',
+                'counterpartyBlind': false,
+                'createdAt': '2026-10-22T10:00:00Z',
+              }
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final client = HosilApiClient(httpClient: mockClient);
+
+      // 1. Submit review
+      final review = await client.submitOrderReview(
+        'ord-1',
+        reviewType: 'BUYER_TO_SELLER',
+        overallRating: 5,
+        commentary: 'Aʼlo sifat',
+      );
+      expect(review.id, equals('rev-1'));
+      expect(review.status, equals('BLIND_PENDING'));
+
+      // 2. Get order reviews summary
+      final summary = await client.getOrderReviews('ord-1');
+      expect(summary.hasBuyerSubmitted, isTrue);
+      expect(summary.reviews.length, equals(1));
+
+      // 3. Submit rebuttal
+      final rebuttal = await client.submitReviewRebuttal(
+        'rev-1',
+        responseText: 'Xaridingiz uchun rahmat!',
+      );
+      expect(rebuttal.id, equals('reb-1'));
+
+      // 4. Report review
+      final reportRes = await client.reportReview('rev-1', reasonCode: 'FALSE_FACTS');
+      expect(reportRes['reportId'], equals('rep-1'));
+
+      // 5. User reputation
+      final userRep = await client.getUserReputation('u-seller-1');
+      expect(userRep.averageRating, equals(4.8));
+      expect(userRep.displayBadge, equals('⭐ 4.8 (34 ta fikr) · 142 bitim'));
+
+      // 6. User reviews
+      final userReviews = await client.getUserReviews('u-seller-1');
+      expect(userReviews.length, equals(1));
+
+      // 7. Listing reputation
+      final listRep = await client.getProductReputation('list-1');
+      expect(listRep.averageRating, equals(4.7));
+
+      // 8. Listing reviews
+      final listReviews = await client.getProductReviews('list-1');
+      expect(listReviews.length, equals(1));
+    });
   });
 }

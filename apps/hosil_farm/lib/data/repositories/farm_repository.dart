@@ -10,6 +10,9 @@ abstract class FarmRepository {
   Future<void> addCropCycle(CropCycleModel cropCycle);
   Future<List<FarmActivityModel>> getActivities(String farmId);
   Future<void> recordActivity(FarmActivityModel activity);
+  Future<List<CropDiseaseDiagnosisModel>> getDiagnoses(String farmId);
+  Future<void> saveDiagnosis(CropDiseaseDiagnosisModel diagnosis);
+  Future<void> queueOfflineDiagnosis(CropDiseaseDiagnosisModel diagnosis);
   Future<(SyncStatus status, int pendingCount)> getSyncStatus();
 }
 
@@ -83,6 +86,30 @@ class InMemoryFarmRepository implements FarmRepository {
     ),
   ];
 
+  final List<CropDiseaseDiagnosisModel> _diagnoses = [
+    CropDiseaseDiagnosisModel(
+      id: 'diag-demo-001',
+      userId: 'user-001',
+      farmId: 'farm-001',
+      fieldId: 'fld-001',
+      cropType: 'Pomidor',
+      status: 'COMPLETED',
+      conditionName: 'Fitoftoroz (Late Blight)',
+      conditionCode: 'TOMATO_LATE_BLIGHT',
+      confidenceScore: 0.9250,
+      isHealthy: false,
+      severity: 'HIGH',
+      agronomicAdvice: 'Tomchilatib sugʻorishga oʻting, barglarni namlantirishdan saqlaning.',
+      culturalControls: 'Zararlangan barg va poyalarni zudlik bilan kesib olib, maydondan tashqarida yoʻqoting.',
+      recommendedChecks: 'Bargning orqa tomonida oq mogʻor tolalari bor-yoʻqligini tekshiring.',
+      modelName: 'Hosil-CropVision-Sandbox',
+      modelVersion: '1.0.0-dev',
+      isSimulated: true,
+      disclaimer: 'Ushbu tashxis sunʼiy intellekt dastlabki tavsiyasi hisoblanadi. Agronom bilan maslahatlashing.',
+      createdAt: DateTime.now().subtract(const Duration(hours: 12)),
+    ),
+  ];
+
   @override
   Future<List<FarmModel>> getFarms() async => List.unmodifiable(_farms);
 
@@ -111,6 +138,22 @@ class InMemoryFarmRepository implements FarmRepository {
   @override
   Future<void> recordActivity(FarmActivityModel activity) async {
     _activities.insert(0, activity);
+  }
+
+  @override
+  Future<List<CropDiseaseDiagnosisModel>> getDiagnoses(String farmId) async =>
+      _diagnoses.where((d) => d.farmId == null || d.farmId == farmId).toList();
+
+  @override
+  Future<void> saveDiagnosis(CropDiseaseDiagnosisModel diagnosis) async {
+    _diagnoses.removeWhere((d) => d.id == diagnosis.id);
+    _diagnoses.insert(0, diagnosis);
+  }
+
+  @override
+  Future<void> queueOfflineDiagnosis(CropDiseaseDiagnosisModel diagnosis) async {
+    _diagnoses.removeWhere((d) => d.id == diagnosis.id);
+    _diagnoses.insert(0, diagnosis);
   }
 
   @override

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:hosil_api_client/hosil_api_client.dart';
 import 'package:hosil_design_system/hosil_design_system.dart';
 import 'package:hosil_shared_models/hosil_shared_models.dart';
 import '../data/repositories/farm_repository.dart';
+import 'crop_health/crop_health_scanner_screen.dart';
 
 /// Screen 1: Hosil Farm Dashboard Screen (FARM-SCR-01).
 /// Displays operational summary, sync status pill, quick actions,
 /// honest agro-weather state, and active crop cycles.
 class FarmDashboardScreen extends StatefulWidget {
   final FarmRepository repository;
+  final HosilApiClient? apiClient;
   final VoidCallback? onNavigateToFields;
   final VoidCallback? onNavigateToCrops;
   final VoidCallback? onNavigateToActivities;
@@ -15,6 +18,7 @@ class FarmDashboardScreen extends StatefulWidget {
   const FarmDashboardScreen({
     super.key,
     required this.repository,
+    this.apiClient,
     this.onNavigateToFields,
     this.onNavigateToCrops,
     this.onNavigateToActivities,
@@ -63,42 +67,14 @@ class _FarmDashboardScreenState extends State<FarmDashboardScreen> {
   }
 
   void _showAiScannerModal() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.psychology_outlined, color: HosilColors.greenPrimary),
-            SizedBox(width: HosilSpacing.s8),
-            Text('Agro AI Kasallik Skaneri'),
-          ],
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CropHealthScannerScreen(
+          repository: widget.repository,
+          apiClient: widget.apiClient,
+          initialFarmId: _selectedFarm?.id,
         ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'FARM-011 Agronomik ogohlantirish:',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            SizedBox(height: HosilSpacing.s8),
-            Text(
-              'Sunʼiy intellekt tahlillari faqat maslahat tusiga ega. Muhim davolash qarorlarini qabul qilishdan avval mutaxassis agronom bilan maslahatlashing.',
-              style: TextStyle(fontSize: 13, height: 1.4),
-            ),
-            SizedBox(height: HosilSpacing.s12),
-            Text(
-              'Kamera orqali zararkunanda va kasalliklarni aniqlash moduli keyingi bosqichda toʻliq faollashtiriladi.',
-              style: TextStyle(color: HosilColors.slate600, fontSize: 12),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tushunarli'),
-          ),
-        ],
       ),
     );
   }

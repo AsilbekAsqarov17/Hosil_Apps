@@ -19,7 +19,7 @@ void main() async {
   );
   await apiClient.restoreSession();
 
-  final repository = InMemoryLogisticsRepository();
+  final repository = HttpLogisticsRepository(apiClient: apiClient);
   runApp(HosilLogistikaApp(
     repository: repository,
     apiClient: apiClient,
@@ -87,7 +87,10 @@ class _LogistikaNavigationShellState extends State<LogistikaNavigationShell> {
       ),
       LogistikaShipmentsScreen(repository: widget.repository),
       LogistikaTrackerScreen(repository: widget.repository),
-      const LogistikaLeasingScreen(),
+      LogistikaLeasingScreen(
+        repository: widget.repository,
+        apiClient: widget.apiClient,
+      ),
       LogistikaProfileScreen(
         repository: widget.repository,
         apiClient: widget.apiClient,

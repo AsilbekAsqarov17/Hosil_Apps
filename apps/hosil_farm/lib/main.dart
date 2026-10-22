@@ -82,6 +82,7 @@ class _FarmNavigationShellState extends State<FarmNavigationShell> {
     final screens = [
       FarmDashboardScreen(
         repository: widget.repository,
+        apiClient: widget.apiClient,
         onNavigateToFields: () => _switchToTab(1),
         onNavigateToCrops: () => _switchToTab(2),
         onNavigateToActivities: () => _switchToTab(3),

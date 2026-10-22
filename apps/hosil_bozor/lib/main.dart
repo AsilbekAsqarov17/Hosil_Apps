@@ -98,6 +98,7 @@ class _BozorNavigationShellState extends State<BozorNavigationShell> {
         onApply: () => _switchToTab(0),
       ),
       BozorCartScreen(
+        apiClient: widget.apiClient,
         onBrowseCatalog: () => _switchToTab(0),
       ),
       BozorProfileScreen(apiClient: widget.apiClient),

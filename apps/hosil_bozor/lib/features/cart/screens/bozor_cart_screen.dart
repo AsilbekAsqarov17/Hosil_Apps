@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:hosil_api_client/hosil_api_client.dart';
 import 'package:hosil_design_system/hosil_design_system.dart';
+import 'bozor_payment_sheet.dart';
 
 /// Screen 7: Multi-Item Single-Seller Cart & Checkout Preview (BOZOR-SCR-07).
 /// Implements the single-seller cart constraint and shows honest cart state.
 class BozorCartScreen extends StatelessWidget {
+  final HosilApiClient? apiClient;
   final VoidCallback? onBrowseCatalog;
 
   const BozorCartScreen({
     super.key,
+    this.apiClient,
     this.onBrowseCatalog,
   });
 
@@ -95,6 +99,25 @@ class BozorCartScreen extends StatelessWidget {
                     '0 UZS',
                     isTotal: true,
                   ),
+                  if (apiClient != null) ...[
+                    const SizedBox(height: HosilSpacing.s16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.payment),
+                        label: const Text('Sinov toʻlov oynasini ochish (PAY-001)'),
+                        onPressed: () {
+                          BozorPaymentSheet.show(
+                            context,
+                            apiClient: apiClient!,
+                            orderId: '00000000-0000-0000-0000-000000000001',
+                            orderNumber: 'ORD-TEST-001',
+                            totalAmount: 350000.0,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

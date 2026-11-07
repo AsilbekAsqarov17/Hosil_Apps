@@ -106,7 +106,7 @@ flutter run
   - **Testing Configuration in `infra/.env`:**
     ```bash
     HOSIL_OTP_DELIVERY_PROVIDER=TELEGRAM
-    HOSIL_BOT_TOKEN=8787469508:AAHIxDiZrtcK46ZWGNv12D3g3kdTZmzIqo8
+    HOSIL_BOT_TOKEN=your_telegram_bot_token_here
     HOSIL_BOT_USERNAME=hosil_authentication_bot
     ```
   - **Production:** Replaced with commercial telecom adapter (`Eskiz` or `PlayMobile`) with zero mobile app changes.
